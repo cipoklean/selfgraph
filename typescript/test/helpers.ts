@@ -278,6 +278,22 @@ export function uniqueNs(prefix: string): string {
 }
 
 /**
+ * A query returning n rows on every store, seeding a scratch namespace on HydraDB.
+ *
+ * @param graph (SelfGraph): the graph whose store the query runs on.
+ * @param n (number): the number of rows to return.
+ * @return (Promise<string>): a Cypher query returning n rows of column i.
+ */
+export async function rowsCypher(graph: SelfGraph, n: number): Promise<string> {
+  if (!(graph.store instanceof HydraDBStore)) return `UNWIND range(1, ${n}) AS i RETURN i`;
+  const ns = uniqueNs("rows");
+  await new SelfGraph(graph.store, { namespace: ns }).insert.facts({
+    entities: Array.from({ length: n }, (_, i) => ({ type: "Row", name: `R${i + 1}` })),
+  });
+  return `MATCH (a:Entity {ns: '${ns}'}) RETURN a.sid AS i`;
+}
+
+/**
  * Clear the outcome a write gives each record, so it compares equal to the same record read back.
  *
  * @param value (T): a record or a list of records.

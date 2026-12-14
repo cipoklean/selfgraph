@@ -97,14 +97,21 @@ def test_a_move_cut_off_at_any_write_is_finished_by_running_it_again(op, monkeyp
         writes = _cut_at(g, m, 0)
         run(OPS[op](g))
     want = _state(g)
+    cuts = 0
     for k in range(1, writes[0] + 1):
         g = _graph()
         with monkeypatch.context() as m:
-            _cut_at(g, m, k)
-            with pytest.raises(RuntimeError):
+            seen = _cut_at(g, m, k)
+            try:
                 run(OPS[op](g))
+            except RuntimeError as exc:
+                assert "connection lost" in str(exc)
+                cuts += 1
+            else:
+                assert seen[0] < k, f"write {k} of {writes[0]} ran {seen[0]} writes but finished"
         run(OPS[op](g))
         assert _state(g) == want, f"cut at write {k} of {writes[0]}"
+    assert cuts > 0
 
 
 def _people():

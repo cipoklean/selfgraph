@@ -178,6 +178,23 @@ def unique_ns(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:12]}"
 
 
+async def rows_cypher(graph: SelfGraph, n: int) -> str:
+    """A raw-Cypher read returning n rows on the test backend, seeding Row entities on HydraDB, which reads rows
+    only through MATCH.
+
+    @param graph (SelfGraph): the graph whose store reads the rows.
+    @param n (int): the number of rows to return.
+    @return (str): the read-only Cypher producing n rows.
+    """
+    if not HYDRADB:
+        return f"UNWIND range(1, {n}) AS i RETURN i"
+    ns = unique_ns("rows")
+    await SelfGraph(store=graph.store, namespace=ns).insert.facts(
+        {"entities": [{"type": "Row", "name": f"R{i}"} for i in range(n)]}
+    )
+    return f"MATCH (a:Entity {{ns: '{ns}'}}) RETURN a.sid AS i"
+
+
 def new_graph(**kwargs) -> SelfGraph:
     store = kwargs.pop("store", None) or make_store()
     namespace = kwargs.pop("namespace", None) or "default"

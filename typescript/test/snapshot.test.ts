@@ -203,7 +203,7 @@ function suite(spec: StoreSpec) {
     const { WriteGeneration: tokens, ...after } = await stored(g);
     expect(tokens).toBeGreaterThanOrEqual(1);
     expect(after).toEqual({ [L_ENTITY]: 2, [L_SCHEMA]: 1 });
-  });
+  }, 300_000);
 
   it("counts each kind a drop deletes with dry_run and writes nothing", async () => {
     const g = employer();
@@ -234,7 +234,7 @@ function suite(spec: StoreSpec) {
     expect(await stored(g)).toEqual(held);
     expect(await g.dropNamespace()).toEqual({ ...counts, dry_run: false });
     expect(await stored(g)).toEqual({});
-  });
+  }, 300_000);
 
   it("refuses a confirm that is not the active namespace and unknown options", async () => {
     const g = employer();

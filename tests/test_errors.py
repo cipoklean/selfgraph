@@ -13,7 +13,16 @@ from typing import get_args
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from helpers import DriverError, FakeLLM, error_links, new_graph, run, skip_without_cypher, unique_ns
+from helpers import (
+    DriverError,
+    FakeLLM,
+    error_links,
+    new_graph,
+    rows_cypher,
+    run,
+    skip_without_cypher,
+    unique_ns,
+)
 
 from selfgraph import (
     Extraction,
@@ -398,6 +407,7 @@ def test_every_code_comes_back_from_a_real_call(monkeypatch, tmp_path):
     versioned = unique_ns("versioned")
     run(SelfGraph(store=g.store, namespace=versioned, schema={"version": "2"}).entities.create("Ann", "Person"))
     outdated = SelfGraph(store=g.store, namespace=versioned, schema={"version": "1"})
+    two_rows = run(rows_cypher(g, 2))
     triggers = {
         "credential_in_project": lambda: plan_install(
             ["cursor"],
@@ -442,7 +452,7 @@ def test_every_code_comes_back_from_a_real_call(monkeypatch, tmp_path):
         ),
         "tool_not_served": lambda: _raise(mcp_server._unknown_tool("insert_text", True, "core", True)),
         "cypher_query_limit": lambda: g.run_cypher("RETURN 1 // " + " " * 65_536),
-        "cypher_run_limit": lambda: g.run_cypher("UNWIND range(1, 2) AS i RETURN i", max_rows=1),
+        "cypher_run_limit": lambda: g.run_cypher(two_rows, max_rows=1),
         "scan_too_large": lambda: g.maintenance.duplicate_entities(max_comparisons=1),
         "delete_limit": lambda: g.maintenance.prune(older_than=datetime.now(timezone.utc), max_delete=0, dry_run=False),
         "missing_package": lambda: _without_kuzu(monkeypatch, str(tmp_path / "missing")),

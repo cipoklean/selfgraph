@@ -282,7 +282,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        store: [neo4j, memgraph, falkordb, sqlite, ladybug]
+        store: [neo4j, memgraph, falkordb, sqlite, ladybug, hydradb]
         shard: [1, 2, 3, 4]
     services:
       neo4j:
@@ -304,6 +304,8 @@ jobs:
     env:
       SELFGRAPH_TEST_STORES: ${{ matrix.store }}
       SG_NEO4J_PASSWORD: testpassword123
+      SG_HYDRADB_URI: bolt://127.0.0.1:17687
+      SG_HYDRADB_TOKEN: local-dev-auth-token-32-characters-long
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -323,6 +325,43 @@ jobs:
           name: python-dist
           path: dist
       - run: uv pip install --system "$(ls dist/*.whl)[dev,tokenizer,falkordb,code,ladybug]"
+      - if: matrix.store == 'hydradb'
+        run: |
+          mkdir -p "$RUNNER_TEMP/hydradb/store" "$RUNNER_TEMP/hydradb/cache"
+          printf %s "$SG_HYDRADB_TOKEN" > "$RUNNER_TEMP/hydradb/auth-token"
+          docker run -d --name hydradb --user "$(id -u):$(id -g)" -p 127.0.0.1:17687:7687 \
+            -v "$RUNNER_TEMP/hydradb:/data" \
+            -e CLOUD_PROVIDER=local -e GRAPH_ALLOW_PLAINTEXT=true -e GRAPH_NODE_LOG=warn \
+            -e RUST_MIN_STACK=33554432 -e LOCAL_PATH=/data/store -e GRAPH_DATA_CACHE_DIR=/data/cache \
+            -e GRAPH_AUTH_TOKEN_FILE=/data/auth-token \
+            ghcr.io/hydra-db/hydradb:0.5.0@sha256:6edb164cfe06015443bbc67003c68ee5e04e42b2d4f088779867ff1654b9bc0b
+          python - <<'PY'
+          import asyncio
+          import os
+          import time
+
+          from selfgraph import HydraDBStore
+
+
+          async def ready() -> None:
+              store = HydraDBStore(os.environ["SG_HYDRADB_URI"], auth=("neo4j", os.environ["SG_HYDRADB_TOKEN"]))
+              try:
+                  await store.initialize()
+                  await store.upsert_node("ci-ready", "WriteGeneration", "ready", {"id": "ready"})
+                  await store.delete_node("ci-ready", "WriteGeneration", "ready")
+              finally:
+                  await store.close()
+
+
+          for attempt in range(60):
+              try:
+                  asyncio.run(ready())
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("hydradb did not accept a write within 60 seconds")
+          PY
       - if: matrix.store == 'memgraph'
         run: |
           for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 2; done
@@ -334,7 +373,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        store: [neo4j, memgraph, falkordb, sqlite, ladybug]
+        store: [neo4j, memgraph, falkordb, sqlite, ladybug, hydradb]
         shard: [1, 2]
     services:
       neo4j:
@@ -356,6 +395,8 @@ jobs:
     env:
       SELFGRAPH_TEST_STORES: ${{ matrix.store }}
       SG_NEO4J_PASSWORD: testpassword123
+      SG_HYDRADB_URI: bolt://127.0.0.1:17687
+      SG_HYDRADB_TOKEN: local-dev-auth-token-32-characters-long
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,6 +416,43 @@ jobs:
           name: python-dist
           path: dist
       - run: uv pip install --system "$(ls dist/*.whl)[dev,tokenizer,falkordb,code]"
+      - if: matrix.store == 'hydradb'
+        run: |
+          mkdir -p "$RUNNER_TEMP/hydradb/store" "$RUNNER_TEMP/hydradb/cache"
+          printf %s "$SG_HYDRADB_TOKEN" > "$RUNNER_TEMP/hydradb/auth-token"
+          docker run -d --name hydradb --user "$(id -u):$(id -g)" -p 127.0.0.1:17687:7687 \
+            -v "$RUNNER_TEMP/hydradb:/data" \
+            -e CLOUD_PROVIDER=local -e GRAPH_ALLOW_PLAINTEXT=true -e GRAPH_NODE_LOG=warn \
+            -e RUST_MIN_STACK=33554432 -e LOCAL_PATH=/data/store -e GRAPH_DATA_CACHE_DIR=/data/cache \
+            -e GRAPH_AUTH_TOKEN_FILE=/data/auth-token \
+            ghcr.io/hydra-db/hydradb:0.5.0@sha256:6edb164cfe06015443bbc67003c68ee5e04e42b2d4f088779867ff1654b9bc0b
+          python - <<'PY'
+          import asyncio
+          import os
+          import time
+
+          from selfgraph import HydraDBStore
+
+
+          async def ready() -> None:
+              store = HydraDBStore(os.environ["SG_HYDRADB_URI"], auth=("neo4j", os.environ["SG_HYDRADB_TOKEN"]))
+              try:
+                  await store.initialize()
+                  await store.upsert_node("ci-ready", "WriteGeneration", "ready", {"id": "ready"})
+                  await store.delete_node("ci-ready", "WriteGeneration", "ready")
+              finally:
+                  await store.close()
+
+
+          for attempt in range(60):
+              try:
+                  asyncio.run(ready())
+                  break
+              except Exception:
+                  time.sleep(1)
+          else:
+              raise SystemExit("hydradb did not accept a write within 60 seconds")
+          PY
       - run: |
           for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 2; done
       - uses: ./.github/actions/node-deps
@@ -384,7 +462,12 @@ jobs:
         with:
           name: typescript-dist
           path: typescript/dist
-      - run: npm test -- --shard ${{ matrix.shard }}/2
+      - run: |
+          if [ "$SELFGRAPH_TEST_STORES" = "hydradb" ]; then
+            npm test -- --shard "${{ matrix.shard }}/2" --maxWorkers=1
+          else
+            npm test -- --shard "${{ matrix.shard }}/2"
+          fi
         working-directory: typescript
         env:
           SELFGRAPH_TEST_PREBUILT: "1"

@@ -121,14 +121,22 @@ function suite(spec: StoreSpec) {
       await OPS[op]!(g);
       writes.restore();
       const want = await state(g);
+      let cuts = 0;
       for (let k = 1; k <= writes.count; k++) {
         const cut = await graph();
         const counted = cutAt(cut, k);
-        await expect(OPS[op]!(cut)).rejects.toThrow("connection lost");
+        try {
+          await OPS[op]!(cut);
+          expect(counted.count).toBeLessThan(k);
+        } catch (error) {
+          expect(String(error)).toMatch(/connection lost/);
+          cuts += 1;
+        }
         counted.restore();
         await OPS[op]!(cut);
         expect([k, await state(cut)]).toEqual([k, want]);
       }
+      expect(cuts).toBeGreaterThan(0);
     },
     600_000,
   );

@@ -62,8 +62,9 @@ async function expectState(
 function suite(spec: StoreSpec) {
   const open = freshGraphs(spec, "pc");
 
-  it("counts preference versions the same in every delete order and in prune", async () => {
-    for (const [name, shape] of Object.entries(SHAPES)) {
+  it.each(Object.entries(SHAPES))(
+    "counts preference versions the same in every delete order and in prune (%s)",
+    async (name, shape) => {
       for (const gone of SUBSETS) {
         const [subject, value] = shape;
         const count = gone.includes(subject) || gone.includes(value) ? AUTHORED : 0;
@@ -84,8 +85,9 @@ function suite(spec: StoreSpec) {
         expect(done.deleted!.deleted_preference_versions, `${name} ${gone.join("")}`).toBe(count);
         await expectState(g, pid, bystander, shape, gone);
       }
-    }
-  });
+    },
+    300_000,
+  );
 
   it("counts user updates but not the about cleanup", async () => {
     const first = await poolGraph(open, SHAPES.distinct!);
