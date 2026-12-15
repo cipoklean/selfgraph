@@ -1157,7 +1157,6 @@ export class HydraDBStore extends AutoCommitStore implements GraphStore {
 
   /**
    * Count the edges between two node labels in each namespace with one grouped count.
-   * The edge rows carry their end labels, so the count needs no join to the end nodes.
    *
    * @param fromLabel (string): the source node label.
    * @param toLabel (string): the destination node label.
@@ -1169,9 +1168,13 @@ export class HydraDBStore extends AutoCommitStore implements GraphStore {
     toLabel: string,
     options: CountEdgesOptions = {},
   ): Promise<Map<string, number>> {
-    const where = ["r.fl = $from_label", "r.tl = $to_label", ...(options.current_only ? ["r.is_current = true"] : [])];
+    const where = [
+      "NOT (r.fl <> $from_label)",
+      "NOT (r.tl <> $to_label)",
+      ...(options.current_only ? ["NOT (r.is_current <> true)"] : []),
+    ];
     const res = await this._run(
-      `MATCH ()-[r:${EDGE}]->() WHERE ${where.join(" AND ")} RETURN r.ns AS ns, count(*) AS c`,
+      `MATCH (:${fromLabel})-[r:${EDGE}]->(:${toLabel}) WHERE ${where.join(" AND ")} RETURN r.ns AS ns, count(*) AS c`,
       { from_label: fromLabel, to_label: toLabel },
     );
     return perNamespace(res.rows);

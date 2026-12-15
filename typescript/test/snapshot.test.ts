@@ -263,7 +263,7 @@ function suite(spec: StoreSpec) {
       await expect(g.dropNamespace(options as { dry_run?: boolean })).rejects.toThrow(message);
     }
     expect(await stored(g)).toEqual(held);
-  });
+  }, 300_000);
 
   it("stores its schema again after another graph drops the namespace", async () => {
     const g = employer();

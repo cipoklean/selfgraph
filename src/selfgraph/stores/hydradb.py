@@ -931,16 +931,17 @@ class HydraDBStore(AutoCommitStore):
     async def count_edges_by_ns(self, from_label: str, to_label: str, *, current_only: bool = False) -> dict[str, int]:
         """Count the edges between two node labels in each namespace with one grouped count.
 
-        The edge rows carry their end labels, so the count needs no join to the end nodes.
-
         @param from_label (str): source node label.
         @param to_label (str): destination node label.
         @param current_only (bool): count only current versions.
         @return (dict[str, int]): the count per namespace, for namespaces holding any.
         """
-        where = ["r.fl = $from_label", "r.tl = $to_label"] + (["r.is_current = true"] if current_only else [])
+        where = ["NOT (r.fl <> $from_label)", "NOT (r.tl <> $to_label)"] + (
+            ["NOT (r.is_current <> true)"] if current_only else []
+        )
         res = await self._run(
-            f"MATCH ()-[r:{_EDGE}]->() WHERE {' AND '.join(where)} RETURN r.ns AS ns, count(*) AS c",
+            f"MATCH (:{from_label})-[r:{_EDGE}]->(:{to_label}) WHERE {' AND '.join(where)}"
+            " RETURN r.ns AS ns, count(*) AS c",
             {"from_label": from_label, "to_label": to_label},
         )
         return {r["ns"]: r["c"] for r in res.rows if r["ns"] is not None}
