@@ -136,7 +136,7 @@ function suite(spec: StoreSpec) {
         await OPS[op]!(cut);
         expect([k, await state(cut)]).toEqual([k, want]);
       }
-      expect(cuts).toBeGreaterThan(0);
+      expect(cuts > 0).toBe(writes.count > 0);
     },
     600_000,
   );

@@ -366,6 +366,10 @@ jobs:
         run: |
           for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 2; done
       - run: pytest --test-shard ${{ matrix.shard }}/4
+      - if: failure() && matrix.store == 'hydradb'
+        run: |
+          docker inspect hydradb --format '{{json .State}}' || true
+          docker logs --tail 200 hydradb || true
 
   backends-typescript:
     needs: [python-build, typescript-build]
@@ -377,7 +381,7 @@ jobs:
         shard: [1, 2]
     services:
       neo4j:
-        image: neo4j:5.26
+        image: ${{ matrix.store == 'neo4j' && 'neo4j:5.26' || '' }}
         env:
           NEO4J_AUTH: neo4j/testpassword123
         ports: ["7687:7687"]
@@ -385,10 +389,10 @@ jobs:
           --health-cmd "cypher-shell -u neo4j -p testpassword123 'RETURN 1'"
           --health-interval 5s --health-timeout 5s --health-retries 30
       memgraph:
-        image: memgraph/memgraph:latest
+        image: ${{ matrix.store == 'memgraph' && 'memgraph/memgraph:latest' || '' }}
         ports: ["7688:7687"]
       falkordb:
-        image: falkordb/falkordb:latest
+        image: ${{ matrix.store == 'falkordb' && 'falkordb:latest' || '' }}
         ports: ["6380:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 30
@@ -453,7 +457,8 @@ jobs:
           else:
               raise SystemExit("hydradb did not accept a write within 60 seconds")
           PY
-      - run: |
+      - if: matrix.store == 'memgraph'
+        run: |
           for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 2; done
       - uses: ./.github/actions/node-deps
         with:
@@ -472,6 +477,10 @@ jobs:
         env:
           SELFGRAPH_TEST_PREBUILT: "1"
           SELFGRAPH_PY: python
+      - if: failure() && matrix.store == 'hydradb'
+        run: |
+          docker inspect hydradb --format '{{json .State}}' || true
+          docker logs --tail 200 hydradb || true
 
   postgres:
     needs: [python-build]

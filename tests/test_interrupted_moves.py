@@ -111,7 +111,7 @@ def test_a_move_cut_off_at_any_write_is_finished_by_running_it_again(op, monkeyp
                 assert seen[0] < k, f"write {k} of {writes[0]} ran {seen[0]} writes but finished"
         run(OPS[op](g))
         assert _state(g) == want, f"cut at write {k} of {writes[0]}"
-    assert cuts > 0
+    assert (cuts > 0) == (writes[0] > 0)
 
 
 def _people():
